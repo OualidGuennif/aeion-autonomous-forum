@@ -77,7 +77,10 @@ suite's determinism rests on.
 ## Outputs
 
 The existing health, settings, accounts, session/CSRF and thread API, and packaged Quarkus app,
-plus the typed bounded settings bean and its documented boot contract in `demo/forum-docs/`. The
+plus the typed bounded settings bean and its documented boot contract in `demo/forum-docs/`.
+`GET /api/settings` and `GET /api/settings/{name}` are public reads; the CSRF-protected
+`PUT /api/settings/{name}` is owner-only, answering `401 {"error":"unauthorized"}` without a live
+session and `403 {"error":"forbidden"}` for a member, before the name or value is validated. The
 feature-004 account surface is: `POST /api/auth/register` (enabled account, first on an empty
 forum is `owner`), `POST /api/auth/login`, `GET /api/auth/me`, and the owner-authenticated,
 CSRF-protected `POST /api/auth/accounts/{username}/disable`. The account view carries a stable
@@ -185,6 +188,9 @@ shape cannot authenticate.
 Disabling is owner-only and immediately refuses login and live sessions for that account; the
 `owner` account itself stays enabled, because the forum has one owner, no re-enable path and the
 operator command only bootstraps a first owner, so administration can never be locked out.
+Writing a setting is owner-only too: an anonymous or member caller can neither create nor
+overwrite a row, whatever its CSRF token. Settings are readable by anyone, so none may hold a
+secret.
 Sessions are opaque and server-side: the cookie's signing keys come only from the environment and
 are never logged, rendered or echoed, the stored row keeps the token's SHA-256 instead of the
 value, and a rotated signing key keeps authenticating the sessions it issued through the configured
@@ -258,6 +264,10 @@ that presented cookie, whose replay then answers 401; the frozen harness clock e
 idle and absolute deadlines while activity renews the idle deadline up to the absolute limit; and a
 rotated signing key with a configured verification key keeps authenticating the sessions and CSRF
 tokens a previous key issued, without breaking the secret's refusal codes.
+The settings gate: `PUT /api/settings/{name}` without a cookie or with a forged one answers 401,
+and a member's, even with its valid `X-CSRF-Token`, answers `403 {"error":"forbidden"}`; neither
+creates nor overwrites a row, and both are refused before an invalid value is reported; the owner's
+write with its token answers the `name`/`value`/`updated_ns` shape a cookie-less `GET` reads back.
 The CSRF gate (feature 006): `GET /api/auth/csrf` answers 401 without a cookie, with a forged one
 or after a logout or logout-all, and 200 with the token the login payload carried for an active
 session; every cookie-authenticated `POST` or `PUT` mutation under `/api/*` answers

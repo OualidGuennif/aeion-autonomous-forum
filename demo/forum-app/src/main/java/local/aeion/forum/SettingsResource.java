@@ -5,18 +5,22 @@ import jakarta.enterprise.inject.Instance;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.Cookie;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
- * Feature 001: the skeleton answers, and the settings it reads at boot are readable and writable.
+ * Feature 001: the skeleton answers, and the settings it reads at boot are readable by anyone and
+ * writable by the owner only.
  *
  * A missing setting is a 404, never an empty object with defaults invented on the way out: the
  * caller must know the difference between "not configured" and "configured to nothing". Values are
@@ -39,6 +43,9 @@ public class SettingsResource {
 
     @Inject
     ForumClock clock;
+
+    @Inject
+    AuthService auth;
 
     private EntityManager em() {
         if (!settings.databaseEnabled() || entities.isUnsatisfied()) {
@@ -74,13 +81,35 @@ public class SettingsResource {
         return Response.ok(view(setting)).build();
     }
 
+    /**
+     * A setting is forum-wide state every visitor reads, so only the owner may create or overwrite
+     * one, like the account disable. The caller is checked before the name or the value, so a
+     * caller without that authority learns nothing about either. {@code CsrfGuard} has already
+     * refused a presented session that came without its token.
+     */
     @PUT
     @Path("{name}")
     @Transactional
-    public Response write(@PathParam("name") String name, Map<String, String> body) {
+    public Response write(@CookieParam(AuthService.COOKIE) Cookie cookie,
+                          @PathParam("name") String name,
+                          Map<String, String> body) {
         Response offline = databaseless();
         if (offline != null) {
             return offline;
+        }
+        // Who is asking: no cookie, an unusable one or a dead session is the same 401.
+        Optional<AuthService.Account> actor;
+        try {
+            actor = cookie == null ? Optional.empty() : auth.authenticate(cookie.getValue());
+        } catch (AuthService.UnavailableException unavailable) {
+            return Response.status(503).entity(Map.of("error", "database_disabled")).build();
+        }
+        if (actor.isEmpty()) {
+            return Response.status(401).entity(Map.of("error", "unauthorized")).build();
+        }
+        // A live member session is still not the owner's authority.
+        if (!"owner".equals(actor.get().role())) {
+            return Response.status(403).entity(Map.of("error", "forbidden")).build();
         }
         String value = body == null ? null : body.get("value");
         if (name == null || name.isBlank() || name.length() > MAX_NAME) {

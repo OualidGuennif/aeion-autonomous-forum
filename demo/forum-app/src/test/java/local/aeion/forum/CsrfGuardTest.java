@@ -169,8 +169,11 @@ class CsrfGuardTest {
 
     @Test
     void settingWritesRefuseMissingForeignAndQueryOnlyTokens() {
+        // A seed account first, so the probing handle is a member on whichever suite order runs.
+        register("seed");
         String name = register("guard");
         ExtractableResponse<Response> first = login(name);
+        assertEquals("member", first.path("role"), "a later account is never the owner");
         ExtractableResponse<Response> sibling = login(name);
         String cookie = first.cookie(AuthService.COOKIE);
         String csrf = first.path("csrf");
@@ -210,11 +213,15 @@ class CsrfGuardTest {
                 .when().get("/api/auth/csrf")
                 .then().statusCode(200)
                 .body("csrf", equalTo(csrf));
+        // The valid header passes the guard; the resource then refuses a member's write by role.
         given().cookie(AuthService.COOKIE, cookie).header("X-CSRF-Token", csrf)
-                .contentType(ContentType.JSON).body("{\"value\":\"authorized\"}")
+                .contentType(ContentType.JSON).body("{\"value\":\"past the guard\"}")
                 .when().put("/api/settings/" + setting)
-                .then().statusCode(200)
-                .body("value", equalTo("authorized"));
+                .then().statusCode(403)
+                .body("error", equalTo("forbidden"));
+        given().when().get("/api/settings/" + setting)
+                .then().statusCode(404)
+                .body("error", equalTo("unknown_setting"));
     }
 
     @Test
