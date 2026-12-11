@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
 # Local-only forum image. The build context is the product repository root:
 #   docker build -f demo/forum-app/Dockerfile -t aeion-autonomous-forum:local .
-FROM gradle:9.8.2-jdk25 AS build
+FROM gradle:9.8.2-jdk25@sha256:e46e15353757ef9c9be0197a243653e88d25ebcd4c3c841057cf839c11fcf898 AS build
 WORKDIR /workspace
 COPY demo/forum-app/build.gradle demo/forum-app/settings.gradle demo/forum-app/
 COPY demo/forum-app/src demo/forum-app/src
 RUN gradle -p demo/forum-app --no-daemon clean build -x test
 
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:25-jre@sha256:dfc3c9a1ed9f76349636383b3d207457dbf79738a392d6318a02a4f893931658
 RUN groupadd --system --gid 10001 forum \
     && useradd --system --uid 10001 --gid forum --home-dir /app --shell /usr/sbin/nologin forum \
     && mkdir -p /data && chown forum:forum /data
