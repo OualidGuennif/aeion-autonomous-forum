@@ -6,6 +6,10 @@ dates them at release time. Spec: knowledge/policies/engineering.md
 
 ## [Unreleased]
 
+- Only the forum owner may write a setting: `PUT /api/settings/{name}` now answers 401 without a
+  live session and 403 for a member, so an anonymous caller can no longer create or overwrite the
+  settings every visitor reads. Reads stay public.
+
 - Update the Æion Factory template from v1.8.6 to v2.1.0 (connectors, hooks, tools and factory
   knowledge; the product CI workflow is kept as is). The git lifecycle is now off unless a clone
   sets `git config aeion.mode team`.
